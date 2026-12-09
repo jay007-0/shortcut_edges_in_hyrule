@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shortcut Edges in Hyrule: Modeling Breath of the Wild Shrines as State-Transition Graphs</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Google Fonts: Inter for scholarly prose & JetBrains Mono for graph notation -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Newsreader', 'Georgia', 'serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: '#0f172a',
+            slatecard: '#1e293b',
+            sheikah: '#38bdf8',
+            ancient: '#f59e0b',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    html { font-size: 17px; }
+    body {
+      background-color: #0d1424; color: #e8edf5;
+      background-image: linear-gradient(to right, rgba(148,163,184,.045) 1px, transparent 1px),
+                        linear-gradient(to bottom, rgba(148,163,184,.045) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+    .glass-panel { background: #131c2f; border: 1px solid rgba(148,163,184,.18); }
+    header.glass-panel { background: rgba(13,20,36,.92); backdrop-filter: blur(10px); }
+    header nav { scrollbar-width: none; }
+    header nav a[aria-current] { color: #7dd3fc; background: #1e293b; }
+    .prose-col { font-size: 1.0625rem; line-height: 1.7; max-width: 62ch; }
+    .segwrap { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid #334155; border-radius: 8px; background: #0b1220; }
+    .seg { padding: .4rem .85rem; border-radius: 6px; font-size: .8rem; font-weight: 600; color: #cbd5e1; transition: background .15s, color .15s; }
+    .seg:hover { color: #fff; }
+    .seg[aria-pressed="true"] { color: #0b1220; background: #38bdf8; }
+    .seg[data-tone="amber"][aria-pressed="true"] { background: #f59e0b; }
+    :focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+    /* the shortcut edge only animates while it is the active view */
+    .edge-dash-animate { stroke-dasharray: 8 6; }
+    .edge-dash-animate[opacity="1"] { animation: flowDash 1.4s linear infinite; }
+    @keyframes flowDash { to { stroke-dashoffset: -28; } }
+    .media-zoom { transition: transform .2s ease, box-shadow .2s ease; }
+    .media-zoom:hover { transform: translateY(-2px); box-shadow: 0 12px 28px -8px rgba(0,0,0,.55); }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto !important; }
+      .edge-dash-animate, .media-zoom { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-sky-400/30 selection:text-sky-200">
+
+  <!-- Sticky Top Navigation Bar -->
+  <header class="sticky top-0 z-40 glass-panel border-b border-slate-700/70">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <a href="#top" class="flex items-center gap-2.5 group">
+        <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-400/40 text-sky-400 font-mono font-bold text-sm group-hover:bg-sky-500/25 transition">
+          G(V,E)
+        </span>
+        <span class="font-semibold text-sm sm:text-base tracking-tight text-slate-100">
+          Shortcut Edges in Hyrule
+        </span>
+      </a>
+
+      <nav aria-label="Primary sections" class="flex items-center gap-1 text-sm overflow-x-auto max-w-full whitespace-nowrap">
+        <a href="#theory" class="px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-sky-300 hover:bg-slate-800 transition">Framework</a>
+        <a href="#daqo-chisay" class="px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-sky-300 hover:bg-slate-800 transition">Daqo Chisay</a>
+        <a href="#keo-ruug" class="px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-sky-300 hover:bg-slate-800 transition">Keo Ruug</a>
+        <a href="#lomei-labyrinth" class="px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-sky-300 hover:bg-slate-800 transition">Lomei Labyrinth</a>
+        <a href="#time-log" class="px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-amber-300 hover:bg-slate-800 transition">Time log</a>
+        <a href="#reflection" class="px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-amber-300 hover:bg-slate-800 transition">Reflection &amp; references</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <main id="top" class="max-w-6xl mx-auto px-4 sm:px-6 pt-10 pb-20 space-y-16">
+    <section class="space-y-6">
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span class="px-3 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30">Math Puzzles Seminar • Final Project</span>
+        <span class="px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Due: December 15, 2026</span>
+        <span class="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/30">Discrete Math &amp; Graph Theory</span>
+      </div>
+
+      <div class="space-y-3">
+        <h1 class="text-4xl sm:text-6xl font-semibold tracking-tight text-white leading-[1.05]">
+          Shortcut Edges in Hyrule
+          <span class="block mt-3 text-xl sm:text-3xl font-normal italic text-slate-300 leading-snug">Modeling Breath of the Wild Shrines as State-Transition Graphs</span>
+        </h1>
+        <p class="text-base sm:text-xl text-slate-300 max-w-3xl font-normal">
+          A Graph-Theoretic Analysis of Intended Constraint Paths vs. Systemic Physics Exploits
+        </p>
+      </div>
+
+      <blockquote class="border-l-4 border-sky-400 pl-5 sm:pl-6 py-1 max-w-3xl">
+        <p class="text-sm font-mono text-sky-400 mb-2">Research question</p>
+        <p class="text-xl sm:text-2xl text-slate-100 leading-snug">How can <em>The Legend of Zelda: Breath of the Wild</em> shrines and labyrinths be modeled as discrete state-transition graphs, and how do systemic physics and spatial traversal mechanics create emergent shortcut edges that bypass intended constraint paths?</p>
+      </blockquote>
+
+      <dl class="grid grid-cols-2 lg:grid-cols-4 border-y border-slate-700/80 divide-x divide-slate-700/80 text-sm">
+        <div class="py-4 pr-4"><dt class="text-slate-400">Formal model</dt><dd class="font-mono text-lg text-white mt-1">G = (V, E)</dd><dd class="text-slate-400">Directed state-space graphs</dd></div>
+        <div class="py-4 px-4"><dt class="text-slate-400">Case studies</dt><dd class="text-lg text-sky-300 mt-1">3 trials, 12 captures</dd><dd class="text-slate-400">11 Switch JPGs and 1 live MOV</dd></div>
+        <div class="py-4 px-4"><dt class="text-slate-400">Primary phenomenon</dt><dd class="text-lg text-amber-300 mt-1">Shortcut edges (<span class="font-mono">e*</span>)</dd><dd class="text-slate-400">Cut-vertex and dimension skips</dd></div>
+        <div class="py-4 pl-4"><dt class="text-slate-400">Logged effort</dt><dd class="text-lg text-emerald-300 mt-1">5.50 hours</dd><dd class="text-slate-400">Dec 8 to Dec 14, 2026</dd></div>
+      </dl>
+    </section>
+
+    <!-- Section 1: Mathematical Framework & Interactive Global Comparison -->
+    <section id="theory" class="space-y-6 scroll-mt-20">
+      <div class="border-b border-slate-800 pb-3 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span class="text-xs font-mono text-sky-400">§1 Theoretical foundation</span>
+          <h2 class="text-2xl sm:text-3xl font-bold text-white mt-1">Mathematical Framework: State-Space Graphs</h2>
+        </div>
+        <div class="segwrap" role="group" aria-label="Framework mode toggle">
+          <button type="button" onclick="setGlobalGraphMode('intended')" id="btn-global-intended" class="seg" aria-pressed="true">
+            Intended Constraint Path
+          </button>
+          <button type="button" onclick="setGlobalGraphMode('shortcut')" id="btn-global-shortcut" class="seg" data-tone="amber" aria-pressed="false">
+            Emergent Shortcut Edge
+          </button>
+        </div>
+      </div>
+
+      <div class="grid lg:grid-cols-12 gap-6 items-stretch">
+        <!-- Formal Definitions Card -->
+        <div class="lg:col-span-5 glass-panel rounded-lg p-6 space-y-4 flex flex-col justify-between">
+          <div class="space-y-3">
+            <h3 class="text-lg font-bold text-white">Formalizing Shrine Logic as <span class="font-mono text-sky-400">G = (V, E)</span></h3>
+            <p class="text-sm text-slate-300 leading-relaxed">
+              Every puzzle shrine in <em>Breath of the Wild</em> can be abstracted into a finite directed graph <span class="font-mono text-slate-100">G = (V, E)</span>:
+            </p>
+            <ul class="space-y-2.5 text-sm text-slate-300">
+              <li class="flex items-start gap-2.5">
+                <span class="font-mono text-xs px-2 py-0.5 rounded bg-slate-800 text-sky-300 border border-slate-700 mt-0.5">V</span>
+                <span><strong>Vertices (Puzzle States):</strong> Discrete configurations of the shrine environment, starting at <span class="font-mono text-white">S₀</span> (entry), passing through intermediate sub-goals <span class="font-mono text-white">S₁, S₂, …, Sₖ</span>, and terminating at <span class="font-mono text-emerald-300">S_goal</span> (unlocked monk altar).</span>
+              </li>
+              <li class="flex items-start gap-2.5">
+                <span class="font-mono text-xs px-2 py-0.5 rounded bg-slate-800 text-sky-300 border border-slate-700 mt-0.5">E_int</span>
+                <span><strong>Intended Edges:</strong> Designer-anticipated transitions (e.g., completing a circuit or aligning a switch) where intermediate nodes act as <em>cut-vertices</em> (articulation points) whose removal disconnects <span class="font-mono text-white">S₀</span> from <span class="font-mono text-white">S_goal</span>.</span>
+              </li>
+              <li class="flex items-start gap-2.5">
+                <span class="font-mono text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30 mt-0.5">E_sys</span>
+                <span><strong>Emergent Shortcut Edges (<span class="font-mono">e*</span>):</strong> Unintended transitions enabled by Hyrule's deterministic physics engine (metal weapon conductivity, degree projection, or 3D elevation) that collapse graph diameter <span class="font-mono text-amber-300">d(S₀, S_goal) → 1</span>.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div id="global-mode-caption" class="rounded-md bg-sky-500/10 border border-sky-400/30 p-3.5 text-xs text-sky-200 font-mono leading-relaxed">
+            ACTIVE VIEW: Intended Path P = (S₀ → S₁ → S₂ → S_goal). Path length L = 3 edges; every intermediate vertex is mandatory.
+          </div>
+        </div>
+
+        <!-- Interactive SVG Conceptual Graph -->
+        <div class="lg:col-span-7 glass-panel rounded-lg p-6 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-mono text-slate-400">Interactive State-Transition Topology</span>
+            <span id="global-badge" class="text-xs font-mono px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/40">
+              Path Length: 3 Transitions
+            </span>
+          </div>
+
+          <div class="w-full overflow-x-auto rounded-md bg-slate-950/80 border border-slate-800 p-3">
+            <svg viewBox="0 0 680 250" class="w-full h-auto min-w-[36rem]" role="img" aria-label="Comparison between Intended Constraint Path and Emergent Shortcut Edge">
+              <defs>
+                <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                </marker>
+                <marker id="arrow-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+                </marker>
+                <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+                </marker>
+              </defs>
+
+              <!-- Intended Linear Path Edges -->
+              <line id="g-edge-1" x1="115" y1="155" x2="235" y2="155" stroke="#38bdf8" stroke-width="3.5" marker-end="url(#arrow-cyan)" />
+              <line id="g-edge-2" x1="305" y1="155" x2="425" y2="155" stroke="#38bdf8" stroke-width="3.5" marker-end="url(#arrow-cyan)" />
+              <line id="g-edge-3" x1="495" y1="155" x2="575" y2="155" stroke="#38bdf8" stroke-width="3.5" marker-end="url(#arrow-cyan)" />
+
+              <!-- Shortcut Arc Edge -->
+              <path id="g-shortcut-arc" d="M 90 120 Q 345 12 595 120" fill="none" stroke="#f59e0b" stroke-width="3.5" opacity="0.28" class="edge-dash-animate" marker-end="url(#arrow-amber)" />
+              <rect x="235" y="28" width="210" height="26" rx="13" fill="#1e293b" stroke="#f59e0b" stroke-opacity="0.5" />
+              <text x="340" y="45" text-anchor="middle" fill="#fbbf24" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">
+                e*: Physics / Spatial Shortcut
+              </text>
+
+              <!-- Nodes -->
+              <!-- S0 -->
+              <circle cx="80" cy="155" r="32" fill="#0f172a" stroke="#38bdf8" stroke-width="3" />
+              <text x="80" y="152" text-anchor="middle" fill="#f8fafc" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">S₀</text>
+              <text x="80" y="168" text-anchor="middle" fill="#94a3b8" font-family="Newsreader, Georgia, serif" font-size="10.5">Entry</text>
+
+              <!-- S1 -->
+              <g id="g-node-s1">
+                <circle cx="270" cy="155" r="32" fill="#0f172a" stroke="#38bdf8" stroke-width="3" />
+                <text x="270" y="152" text-anchor="middle" fill="#f8fafc" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">S₁</text>
+                <text x="270" y="168" text-anchor="middle" fill="#94a3b8" font-family="Newsreader, Georgia, serif" font-size="10.5">Sub-Goal 1</text>
+              </g>
+
+              <!-- S2 -->
+              <g id="g-node-s2">
+                <circle cx="460" cy="155" r="32" fill="#0f172a" stroke="#38bdf8" stroke-width="3" />
+                <text x="460" y="152" text-anchor="middle" fill="#f8fafc" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">S₂</text>
+                <text x="460" y="168" text-anchor="middle" fill="#94a3b8" font-family="Newsreader, Georgia, serif" font-size="10.5">Sub-Goal 2</text>
+              </g>
+
+              <!-- S_goal -->
+              <circle cx="610" cy="155" r="34" fill="#064e3b" stroke="#34d399" stroke-width="3" />
+              <text x="610" y="152" text-anchor="middle" fill="#ecfdf5" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">S_goal</text>
+              <text x="610" y="168" text-anchor="middle" fill="#6ee7b7" font-family="Newsreader, Georgia, serif" font-size="10.5">Monk Altar</text>
+
+              <!-- Legend Footer -->
+              <text x="340" y="232" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="11">
+                Solid Cyan = Intended Constraint Edges (E_int)   |   Dashed Amber = Emergent Shortcut Edge (e*)
+              </text>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- CASE STUDY 1: DAQO CHISAY SHRINE                                    -->
+    <!-- =================================================================== -->
+    <section id="daqo-chisay" class="space-y-6 scroll-mt-20">
+      <div class="glass-panel rounded-lg p-6 sm:p-8 space-y-6 border-t-4 border-t-sky-400">
+        <!-- Header & Mode Toggle -->
+        <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-700/80 pb-5">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+              <span class="px-2.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30">§2 Case study</span>
+              <span class="text-slate-400">Gerudo Town • Minimum Vertex Cover &amp; Circuit Conductivity</span>
+            </div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-white">Daqo Chisay Shrine (“The Whole Picture”)</h2>
+          </div>
+
+          <div class="segwrap" role="group" aria-label="Daqo Chisay graph toggle">
+            <button type="button" onclick="toggleCaseMode('daqo', 'intended')" id="daqo-btn-intended" class="seg" aria-pressed="true">
+              Intended Path (4 Nodes)
+            </button>
+            <button type="button" onclick="toggleCaseMode('daqo', 'shortcut')" id="daqo-btn-shortcut" class="seg" data-tone="amber" aria-pressed="false">
+              Shortcut Edge (Gear Drop)
+            </button>
+          </div>
+        </div>
+
+        <!-- Analysis & Interactive SVG Split -->
+        <div class="grid lg:grid-cols-12 gap-6 items-center">
+          <div class="lg:col-span-6 space-y-4 prose-col text-slate-300">
+            <p>
+              <strong>Circuit Graph Structure:</strong> To unlock the central gate in <em>Daqo Chisay</em>, electrical current must flow from the central generator across <strong>four disconnected floor/ledge circuit gaps</strong> (two on the left branch, two on the right branch). In graph-theoretic terms, complete conductivity requires a <strong>minimum vertex cover of <span class="font-mono text-white">k = 4</span> conductive bridging nodes</strong>.
+            </p>
+            <p>
+              <strong>Mandatory Sub-Goal (<span class="font-mono text-sky-300">S₁</span>):</strong> A spatial audit of the main chamber reveals only <strong>three loose metal objects</strong> at floor level (two metal barrels and one large metal cube). Because <span class="font-mono text-white">3 &lt; 4</span>, the player cannot complete both branches immediately; retrieving the fourth metal object—a <strong>metal treasure chest perched on a high alcove ledge</strong>—acts as an obligatory cut-vertex (<span class="font-mono text-sky-300">S₁</span>) before placing all four conductors (<span class="font-mono text-sky-300">S₂ → S_goal</span>).
+            </p>
+            <div id="daqo-explanation-box" class="rounded-md bg-sky-500/10 border border-sky-400/30 p-4 text-sm text-sky-100">
+              <strong class="font-mono text-sky-300 block mb-1">INTENDED PATH: S₀ → S₁ (Fetch High-Ledge Chest) → S₂ (Bridge 4 Gaps) → S_goal</strong>
+              All four shrine-native conductive objects must be gathered and positioned across the left and right circuit breaks to energize both gate terminals.
+            </div>
+          </div>
+
+          <!-- Custom SVG Graph for Daqo Chisay -->
+          <div class="lg:col-span-6 bg-slate-950/85 overflow-x-auto rounded-md border border-slate-800 p-4">
+            <div class="flex items-center justify-between text-xs font-mono text-slate-400 mb-2">
+              <span>State-Transition Graph: Daqo Chisay</span>
+              <span id="daqo-metric" class="text-sky-400">Cut-Vertex S₁: Active</span>
+            </div>
+            <svg viewBox="0 0 540 230" class="w-full h-auto min-w-[30rem]" role="img" aria-label="Daqo Chisay State Transition Graph">
+              <defs>
+                <marker id="d-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                </marker>
+                <marker id="d-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+                </marker>
+              </defs>
+
+              <!-- Intended edges -->
+              <line id="daqo-e1" x1="88" y1="145" x2="178" y2="145" stroke="#38bdf8" stroke-width="3" marker-end="url(#d-cyan)" />
+              <line id="daqo-e2" x1="242" y1="145" x2="332" y2="145" stroke="#38bdf8" stroke-width="3" marker-end="url(#d-cyan)" />
+              <line id="daqo-e3" x1="398" y1="145" x2="452" y2="145" stroke="#38bdf8" stroke-width="3" marker-end="url(#d-cyan)" />
+
+              <!-- Shortcut edge -->
+              <path id="daqo-short" d="M 65 112 Q 270 15 480 112" fill="none" stroke="#f59e0b" stroke-width="3.5" opacity="0.25" class="edge-dash-animate" marker-end="url(#d-amber)" />
+              <text x="270" y="34" text-anchor="middle" fill="#fbbf24" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">
+                e*: Drop Metal Weapon/Shield (4th Conductor)
+              </text>
+
+              <!-- S0 -->
+              <circle cx="60" cy="145" r="28" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+              <text x="60" y="142" text-anchor="middle" fill="#fff" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">S₀</text>
+              <text x="60" y="156" text-anchor="middle" fill="#94a3b8" font-size="10">3 Objects</text>
+
+              <!-- S1 -->
+              <g id="daqo-s1">
+                <circle cx="210" cy="145" r="30" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+                <text x="210" y="141" text-anchor="middle" fill="#fff" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">S₁</text>
+                <text x="210" y="155" text-anchor="middle" fill="#38bdf8" font-size="10">Ledge Chest</text>
+              </g>
+
+              <!-- S2 -->
+              <g id="daqo-s2">
+                <circle cx="365" cy="145" r="30" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+                <text x="365" y="141" text-anchor="middle" fill="#fff" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">S₂</text>
+                <text x="365" y="155" text-anchor="middle" fill="#94a3b8" font-size="10">4-Node Cover</text>
+              </g>
+
+              <!-- S_goal -->
+              <circle cx="485" cy="145" r="30" fill="#064e3b" stroke="#34d399" stroke-width="2.5" />
+              <text x="485" y="141" text-anchor="middle" fill="#ecfdf5" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700">S_goal</text>
+              <text x="485" y="155" text-anchor="middle" fill="#6ee7b7" font-size="10">Gate Open</text>
+
+              <text x="270" y="212" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="10">
+                Required Vertex Cover: |V_cond| = 4  |  Room Supply: 2 Barrels + 1 Cube + 1 Chest
+              </text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Empirical Switch Captures Gallery (Daqo Chisay) -->
+        <div class="space-y-3 pt-2">
+          <div class="flex items-center justify-between">
+            <h3 class="font-semibold text-slate-100">Switch captures <span class="font-normal text-sm text-slate-400">select an image to enlarge</span></h3>
+            <span class="text-xs text-slate-400">4 Screenshots + 1 Live Video Clip</span>
+          </div>
+
+          <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <!-- 01_Daqo_Chisay.JPG -->
+            <figure class="media-zoom rounded-md bg-slate-900/90 border border-slate-700/80 overflow-hidden flex flex-col">
+              <div class="relative aspect-video bg-slate-950 flex items-center justify-center overflow-hidden">
+                <img loading="lazy" decoding="async" src="01_Daqo_Chisay.JPG" alt="Daqo Chisay Shrine entrance showing The Whole Picture title and central gate"
+                  class="w-full h-full object-cover cursor-zoom-in"
+                  onclick="openLightbox(this.src, '01_Daqo_Chisay.JPG — Entrance &amp; Symmetry Layout')"
+                  onerror="handleMediaError(this, '01_Daqo_Chisay.JPG')" />
+              </div>
+              <figcaption class="p-3 text-xs text-slate-300 space-y-1">
+                <span class="font-mono text-sky-400 font-semibold block">01_Daqo_Chisay.JPG</span>
+                <span>Initial state (<span class="font-mono">S₀</span>): Entry overview showing the central locked altar and symmetric left/right circuit wings.</span>
+              </figcaption>
+            </figure>
+
+            <!-- 02_Daqo_Chisay.JPG -->
+            <figure class="media-zoom rounded-md bg-slate-900/90 border border-slate-700/80 overflow-hidden flex flex-col">
+              <div class="relative aspect-video bg-slate-950 flex items-center justify-center overflow-hidden">
+                <img loading="lazy" decoding="async" src="02_Daqo_Chisay.JPG" alt="Daqo Chisay circuit terminals and glowing green power conduits"
+                  class="w-full h-full object-cover cursor-zoom-in"
+                  onclick="openLightbox(this.src, '02_Daqo_Chisay.JPG — Circuit Terminals &amp; Open Nodes')"
+                  onerror="handleMediaError(this, '02_Daqo_Chisay.JPG')" />
+              </div>
+              <figcaption class="p-3 text-xs text-slate-300 space-y-1">
+                <span class="font-mono text-sky-400 font-semibold block">02_Daqo_Chisay.JPG</span>
+                <span>Terminal nodes along the chamber wall illustrating energized (green) vs. unpowered (grey) graph edges.</span>
+              </figcaption>
+            </figure>
+
+            <!-- 03_Daqo_Chisay.JPG -->
+            <figure class="media-zoom rounded-md bg-slate-900/90 border border-slate-700/80 overflow-hidden flex flex-col">
+              <div class="relative aspect-video bg-slate-950 flex items-center justify-center overflow-hidden">
+                <img loading="lazy" decoding="async" src="03_Daqo_Chisay.JPG" alt="Elevated view of Daqo Chisay floor circuit grid, metal cube, and two barrels"
+                  class="w-full h-full object-cover cursor-zoom-in"
+                  onclick="openLightbox(this.src, '03_Daqo_Chisay.JPG — Floor Circuit &amp; Room Supply Audit')"
+                  onerror="handleMediaError(this, '03_Daqo_Chisay.JPG')" />
+              </div>
+              <figcaption class="p-3 text-xs text-slate-300 space-y-1">
+                <span class="font-mono text-sky-400 font-semibold block">03_Daqo_Chisay.JPG</span>
+                <span>Elevated room audit confirming only 3 floor conductors (1 metal cube + 2 barrels) for 4 circuit gaps.</span>
+              </figcaption>
+            </figure>
+
+            <!-- 04_Daqo_Chisay.JPG -->
+            <figure class="media-zoom rounded-md bg-slate-900/90 border border-slate-700/80 overflow-hidden flex flex-col">
+              <div class="relative aspect-video bg-slate-950 flex items-center justify-center overflow-hidden">
+                <img loading="lazy" decoding="async" src="04_Daqo_Chisay.JPG" alt="Overhead view of active green circuit conduits and metal barrel placement"
+                  class="w-full h-full object-cover cursor-zoom-in"
+                  onclick="openLightbox(this.src, '04_Daqo_Chisay.JPG — Active Circuit Node Bridging')"
+                  onerror="handleMediaError(this, '04_Daqo_Chisay.JPG')" />
+              </div>
+              <figcaption class="p-3 text-xs text-slate-300 space-y-1">
+                <span class="font-mono text-sky-400 font-semibold block">04_Daqo_Chisay.JPG</span>
+                <span>Top-down view of circuit discontinuity where a conductive vertex bridges two floor terminals.</span>
+              </figcaption>
+            </figure>
+
+            <!-- 05_Daqo_Chisay.mov -->
+            <figure class="media-zoom rounded-md bg-slate-900/90 border border-amber-400/40 overflow-hidden flex flex-col sm:col-span-2">
+              <div class="relative aspect-video bg-slate-950 flex items-center justify-center overflow-hidden">
+                <video controls loop muted playsinline preload="metadata" src="05_Daqo_Chisay.mov"
+                  class="w-full h-full object-cover"
+                  onerror="handleVideoError(this, '05_Daqo_Chisay.mov')">
+                  Your browser does not support embedded .mov playback.
+                </video>
+              </div>
+              <figcaption class="p-3 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span class="font-mono text-amber-400 font-semibold block">05_Daqo_Chisay.mov (3.2s Live Capture)</span>
+                  <span>Live demonstration of placing a conductive barrel node onto an energized circuit terminal—confirming real-time conductivity transfer upon contact.</span>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-mono text-[11px]">Live Physics Capture</span>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- CASE STUDY 2: KEO RUUG SHRINE                                       -->
+    <!-- =================================================================== -->
+    <section id="keo-ruug" class="space-y-6 scroll-mt-20">
+      <div class="glass-panel rounded-lg p-6 sm:p-8 space-y-6 border-t-4 border-t-sky-400">
+        <!-- Header & Mode Toggle -->
+        <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-700/80 pb-5">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+              <span class="px-2.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30">§3 Case study</span>
+              <span class="text-slate-400">Korok Forest • Graph Isomorphism &amp; Vertex Cardinality</span>
+            </div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-white">Keo Ruug Shrine (“Fate’s Trance”)</h2>
+          </div>
+
+          <div class="segwrap" role="group" aria-label="Keo Ruug graph toggle">
+            <button type="button" onclick="toggleCaseMode('keo', 'intended')" id="keo-btn-intended" class="seg" aria-pressed="true">
+              Intended Path (4-Step Mapping)
+            </button>
+            <button type="button" onclick="toggleCaseMode('keo', 'shortcut')" id="keo-btn-shortcut" class="seg" data-tone="amber" aria-pressed="false">
+              Shortcut Edge (Projection / Launch)
+            </button>
+          </div>
+        </div>
+
+        <!-- Analysis & Interactive SVG Split -->
+        <div class="grid lg:grid-cols-12 gap-6 items-center">
+          <div class="lg:col-span-6 space-y-4 prose-col text-slate-300">
+            <p>
+              <strong>Constellation Graph Isomorphism:</strong> The stone pedestal instructs: <em>“Look to the stars for guidance. The constellations are the key.”</em> The central mural displays four distinct star graphs whose vertex counts are <strong><span class="font-mono text-white">|V| = {5, 3, 2, 1}</span></strong>, while the side walls isolate each subgraph alongside a <span class="font-mono text-white">4 × 5</span> grid of floor sockets indexed by <span class="font-mono text-white">1 to 5</span> glowing blue torch pillars.
+            </p>
+            <p>
+              <strong>Sequential State Assignments (<span class="font-mono text-sky-300">S₁ → S₂ → S₃ → S₄</span>):</strong> In the intended traversal, the player inspects each wall mural, identifies the corresponding constellation, and places an ancient orb into the matching row-column socket (<span class="font-mono text-white">5, 3, 2, 1</span>) to unlock the exit (<span class="font-mono text-sky-300">S_goal</span>).
+            </p>
+            <div id="keo-explanation-box" class="rounded-md bg-sky-500/10 border border-sky-400/30 p-4 text-sm text-sky-100">
+              <strong class="font-mono text-sky-300 block mb-1">INTENDED PATH: S₀ → S₁ (5-Star) → S₂ (3-Star) → S₃ (2-Star) → S₄ (1-Star) → S_goal</strong>
+              Each orb placement transitions the shrine through four cumulative state checks before releasing the gate mechanism.
+            </div>
+          </div>
+
+          <!-- Custom SVG Graph for Keo Ruug -->
+          <div class="lg:col-span-6 bg-slate-950/85 overflow-x-auto rounded-md border border-slate-800 p-4">
+            <div class="flex items-center justify-between text-xs font-mono text-slate-400 mb-2">
+              <span>State-Transition Graph: Keo Ruug</span>
+              <span id="keo-metric" class="text-sky-400">Invariant: |V(G_i)| ∈ {5,3,2,1}</span>
+            </div>
+            <svg viewBox="0 0 540 230" class="w-full h-auto min-w-[30rem]" role="img" aria-label="Keo Ruug State Transition Graph">
+              <defs>
+                <marker id="k-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                </marker>
+                <marker id="k-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+                </marker>
+              </defs>
+
+              <!-- Intended edges -->
+              <line id="keo-e1" x1="78" y1="145" x2="145" y2="145" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#k-cyan)" />
+              <line id="keo-e2" x1="195" y1="145" x2="255" y2="145" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#k-cyan)" />
+              <line id="keo-e3" x1="305" y1="145" x2="365" y2="145" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#k-cyan)" />
+              <line id="keo-e4" x1="415" y1="145" x2="458" y2="145" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#k-cyan)" />
+
+              <!-- Shortcut edge -->
+              <path id="keo-short" d="M 55 116 Q 270 14 485 116" fill="none" stroke="#f59e0b" stroke-width="3.5" opacity="0.25" class="edge-dash-animate" marker-end="url(#k-amber)" />
+              <text x="270" y="34" text-anchor="middle" fill="#fbbf24" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">
+                e*: Degree Projection / Vertical Stasis Wall Skip
+              </text>
+
+              <!-- Nodes -->
+              <circle cx="52" cy="145" r="24" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+              <text x="52" y="149" text-anchor="middle" fill="#fff" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700">S₀</text>
+
+              <g id="keo-s1">
+                <circle cx="170" cy="145" r="24" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+                <text x="170" y="142" text-anchor="middle" fill="#fff" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">S₁</text>
+                <text x="170" y="155" text-anchor="middle" fill="#38bdf8" font-size="10">|V|=5</text>
+              </g>
+
+              <g id="keo-s2">
+                <circle cx="280" cy="145" r="24" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+                <text x="280" y="142" text-anchor="middle" fill="#fff" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">S₂</text>
+                <text x="280" y="155" text-anchor="middle" fill="#38bdf8" font-size="10">|V|=3</text>
+              </g>
+
+              <g id="keo-s3">
+                <circle cx="390" cy="145" r="24" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+                <text x="390" y="142" text-anchor="middle" fill="#fff" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">S₃,₄</text>
+                <text x="390" y="155" text-anchor="middle" fill="#38bdf8" font-size="10">|V|=2,1</text>
+              </g>
+
+              <circle cx="488" cy="145" r="27" fill="#064e3b" stroke="#34d399" stroke-width="2.5" />
+              <text x="488" y="149" text-anchor="middle" fill="#ecfdf5" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">S_goal</text>
+
+              <text x="270" y="212" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="10">
+                Graph Invariant Reduction: Full Edge Topology → Scalar Vertex Count |V(G_i)|
+              </text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Empirical Switch Captures Gallery (Keo Ruug) -->
+        <div class="space-y-3 pt-2">
+          <div class="flex items-center justify-between">
+            <h3 class="font-semibold text-slate-100">Switch captures <span class="font-normal text-sm text-slate-400">select an image to enlarge</span></h3>
+            <span class="text-xs text-slate-400">5 Screenshots</span>
+          </div>
+
+          <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <!-- 01_Keo_Ruug.JPG -->
+            <figure class="media-zoom rounded-md bg-slate-900/90 border border-slate-700/80 overflow-hidden flex flex-col">
+              <div class="relative aspect-video bg-slate-950 flex items-center justify-center overflow-hidden">
+                <img loading="lazy" decoding="async" src="01_Keo_Ruug.JPG" alt="Central constellation mural and stone inscription pedestal in Keo Ruug Shrine"
+                  class="w-full h-full object-cover cursor-zoom-in"
+                  onclick="openLightbox(this.src, '01_Keo_Ruug.JPG — Central Constellation Mural &amp; Pedestal')"
+                  onerror="handleMediaError(this, '01_Keo_Ruug.JPG')" />
+              </div>
+              <figcaption class="p-3 text-xs text-slate-300 space-y-1">
+                <span class="font-mono text-sky-400 font-semibold block">01_Keo_Ruug.JPG</span>
+                <span>Central star-chart mural displaying the four reference subgraphs above the stone clue tablet.</span>
+              </figcaption>
+            </figure>
+
+            <!-- 02_Keo_Ruug.JPG -->
+            <figure class="media-zoom rounded-md bg-slate-900/90 border border-slate-700/80 overflow-hidden flex flex-col">
+              <div class="relative aspect-video bg-slate-950 flex items-center justify-center overflow-hidden">
+                <img loading="lazy" decoding="async" src="02_Keo_Ruug.JPG" alt="Left wall constellation subgraphs and floor socket grid in Keo Ruug"
+                  class="w-full h-full object-cover cursor-zoom-in"
+                  onclick="openLightbox(this.src, '02_Keo_Ruug.JPG — Left Wall Subgraphs &amp; Floor Sockets')"
+                  onerror="handleMediaError(this, '02_Keo_Ruug.JPG')" />
+              </div>
+              <figcaption class="p-3 text-xs text-slate-300 space-y-1">
+                <span class="font-mono text-sky-400 font-semibold block">02_Keo_Ruug.JPG</span>
+                <span>Left wall isolated star graphs mapped directly beside their corresponding columns of floor rings.</span>
+              </figcaption>
+            </figure>
+
+            <!-- 03_Keo_Ruug.JPG -->
+            <figure class="media-zoom rounded-md bg-slate-900/90 border border-slate-700/80 overflow-hidden flex flex-col">
+              <div class="relative aspect-video bg-slate-950 flex items-center justify-center overflow-hidden">
+                <img loading="lazy" decoding="async" src="03_Keo_Ruug.JPG" alt="Right wall constellation subgraphs showing vertex counts and edges"
+                  class="w-full h-full object-cover cursor-zoom-in"
+                  onclick="openLightbox(this.src, '03_Keo_Ruug.JPG — Right Wall Constellation Graphs')"
+                  onerror="handleMediaError(this, '03_Keo_Ruug.JPG')" />
+              </div>
+              <figcaption class="p-3 text-xs text-slate-300 space-y-1">
+                <span class="font-mono text-sky-400 font-semibold block">03_Keo_Ruug.JPG</span>
+                <span>Right wall constellation graphs demonstrating distinct vertex cardinalities (<span class="font-mono">|V| = 5</span> and <span class="font-mono">|V| = 3</span>).</span>
+              </figcaption>
+            </figure>
+
+            <!-- 04_Keo_Ruug.JPG -->
+            <figure class="media-zoom rounded-md bg-slate-900/90 border border-slate-700/80 overflow-hidden flex flex-col">
+              <div class="relative aspect-video bg-slate-950 flex items-center justify-center overflow-hidden">
+                <img loading="lazy" decoding="async" src="04_Keo_Ruug.JPG" alt="Pedestal dialogue reading Look to the stars for guidance. The constellations are the key."
+                  class="w-full h-full object-cover cursor-zoom-in"
+                  onclick="openLightbox(this.src, '04_Keo_Ruug.JPG — Inscription Constraint Rule')"
+                  onerror="handleMediaError(this, '04_Keo_Ruug.JPG')" />
+              </div>
+              <figcaption class="p-3 text-xs text-slate-300 space-y-1">
+                <span class="font-mono text-sky-400 font-semibold block">04_Keo_Ruug.JPG</span>
+                <span>Explicit rule encoding: <em>“Look to the stars for guidance. The constellations are the key.”</em></span>
+              </figcaption>
+            </figure>
+
+            <!-- 05_Keo_Ruug.JPG -->
+            <figure class="media-zoom rounded-md bg-slate-900/90 border border-slate-700/80 overflow-hidden flex flex-col sm:col-span-2">
+              <div class="relative aspect-video bg-slate-950 flex items-center justify-center overflow-hidden">
+                <img loading="lazy" decoding="async" src="05_Keo_Ruug.JPG" alt="4x5 floor socket matrix with glowing blue torch columns counting 5, 4, 3, 2, 1"
+                  class="w-full h-full object-cover cursor-zoom-in"
+                  onclick="openLightbox(this.src, '05_Keo_Ruug.JPG — 4x5 Socket Grid &amp; Torch Pillar Counters')"
+                  onerror="handleMediaError(this, '05_Keo_Ruug.JPG')" />
+              </div>
+              <figcaption class="p-3 text-xs text-slate-300 space-y-1">
+                <span class="font-mono text-sky-400 font-semibold block">05_Keo_Ruug.JPG</span>
+                <span>The <span class="font-mono">4 × 5</span> discrete state grid: glowing torch pillars (<span class="font-mono">5, 4, 3, 2, 1</span>) index each row's numerical value, while active blue floor sockets verify satisfied vertex-count states.</span>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- CASE STUDY 3: LOMEI LABYRINTH ISLAND                              -->
+    <!-- =================================================================== -->
+    <section id="lomei-labyrinth" class="space-y-6 scroll-mt-20">
+      <div class="glass-panel rounded-lg p-6 sm:p-8 space-y-6 border-t-4 border-t-amber-400">
+        <!-- Header & Mode Toggle -->
+        <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-700/80 pb-5">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+              <span class="px-2.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30">§4 Case study</span>
+              <span class="text-slate-400">Akkala Sea (Tu Ka'loh Shrine) • 2D Planar Maze vs. 3D Elevation Projection</span>
+            </div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-white">Lomei Labyrinth Island</h2>
+          </div>
+
+          <div class="segwrap" role="group" aria-label="Lomei Labyrinth graph toggle">
+            <button type="button" onclick="toggleCaseMode('lomei', 'intended')" id="lomei-btn-intended" class="seg" aria-pressed="true">
+              Intended Path (2D Planar Maze)
+            </button>
+            <button type="button" onclick="toggleCaseMode('lomei', 'shortcut')" id="lomei-btn-shortcut" class="seg" data-tone="amber" aria-pressed="false">
+              Shortcut Edge (3D Cliff Glide)
+            </button>
+          </div>
+        </div>
+
+        <!-- Analysis & Interactive SVG Split -->
+        <div class="grid lg:grid-cols-12 gap-6 items-center">
+          <div class="lg:col-span-6 space-y-4 prose-col text-slate-300">
+            <p>
+              <strong>High-Diameter Planar Tree (<span class="font-mono text-white">ℝ²</span>):</strong> Viewed on the Sheikah Slate map (<span class="font-mono text-sky-300">02_North_Lomei.JPG</span>), Lomei Labyrinth Island is a classic physical realization of a dense <strong>2D planar maze graph</strong> packed with dead-end vertices, decoy loops, and gated vertical shafts guarding the central shrine sanctum (<span class="font-mono text-sky-300">S_goal</span>).
+            </p>
+            <p>
+              <strong>Dimensionality Expansion (<span class="font-mono text-amber-300">ℝ² → ℝ³</span>):</strong> The intended traversal assumes the player enters at sea level (<span class="font-mono text-white">z = 0</span>) and executes a depth-first search through dozens of corridor intersections. However, launching from the towering mainland cliff to the west (<span class="font-mono text-amber-300">01_North_Lomei.JPG</span>) introduces a third spatial coordinate (<span class="font-mono text-white">z &gt; h_wall</span>), projecting Link directly onto the roof plane of the labyrinth and dropping straight into the central altar chamber.
+            </p>
+            <div id="lomei-explanation-box" class="rounded-md bg-sky-500/10 border border-sky-400/30 p-4 text-sm text-sky-100">
+              <strong class="font-mono text-sky-300 block mb-1">INTENDED PATH: S₀ (Sea Entry) → S₁ (Outer Ring) → S₂ (Inner Shafts) → S_goal</strong>
+              Constrained to 2D floor corridors (<span class="font-mono">z = 0</span>), the player must navigate high-degree branching dead ends and ladders.
+            </div>
+          </div>
+
+          <!-- Custom SVG Graph for Lomei Labyrinth -->
+          <div class="lg:col-span-6 bg-slate-950/85 overflow-x-auto rounded-md border border-slate-800 p-4">
+            <div class="flex items-center justify-between text-xs font-mono text-slate-400 mb-2">
+              <span>State-Transition Graph: Lomei Labyrinth</span>
+              <span id="lomei-metric" class="text-sky-400">Manifold: 2D Floor (z = 0)</span>
+            </div>
+            <svg viewBox="0 0 540 230" class="w-full h-auto min-w-[30rem]" role="img" aria-label="Lomei Labyrinth State Transition Graph">
+              <defs>
+                <marker id="l-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                </marker>
+                <marker id="l-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+                </marker>
+              </defs>
+
+              <!-- Dead-end branches off S1 -->
+              <line x1="210" y1="145" x2="175" y2="192" stroke="#475569" stroke-width="2" />
+              <circle cx="170" cy="196" r="6" fill="#475569" />
+              <line x1="210" y1="145" x2="245" y2="192" stroke="#475569" stroke-width="2" />
+              <circle cx="250" cy="196" r="6" fill="#475569" />
+
+              <!-- Intended edges -->
+              <line id="lomei-e1" x1="88" y1="145" x2="178" y2="145" stroke="#38bdf8" stroke-width="3" marker-end="url(#l-cyan)" />
+              <line id="lomei-e2" x1="242" y1="145" x2="332" y2="145" stroke="#38bdf8" stroke-width="3" marker-end="url(#l-cyan)" />
+              <line id="lomei-e3" x1="398" y1="145" x2="452" y2="145" stroke="#38bdf8" stroke-width="3" marker-end="url(#l-cyan)" />
+
+              <!-- Shortcut edge -->
+              <path id="lomei-short" d="M 65 112 Q 270 15 480 112" fill="none" stroke="#f59e0b" stroke-width="3.5" opacity="0.25" class="edge-dash-animate" marker-end="url(#l-amber)" />
+              <text x="270" y="34" text-anchor="middle" fill="#fbbf24" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">
+                e*: High-Cliff Paraglide (z &gt; h_wall Projection)
+              </text>
+
+              <!-- S0 -->
+              <circle cx="60" cy="145" r="28" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+              <text x="60" y="142" text-anchor="middle" fill="#fff" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">S₀</text>
+              <text x="60" y="156" text-anchor="middle" fill="#94a3b8" font-size="10">West Cliff</text>
+
+              <!-- S1 -->
+              <g id="lomei-s1">
+                <circle cx="210" cy="145" r="30" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+                <text x="210" y="141" text-anchor="middle" fill="#fff" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">S₁</text>
+                <text x="210" y="155" text-anchor="middle" fill="#38bdf8" font-size="10">Outer Maze</text>
+              </g>
+
+              <!-- S2 -->
+              <g id="lomei-s2">
+                <circle cx="365" cy="145" r="30" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+                <text x="365" y="141" text-anchor="middle" fill="#fff" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">S₂</text>
+                <text x="365" y="155" text-anchor="middle" fill="#94a3b8" font-size="10">Inner Shaft</text>
+              </g>
+
+              <!-- S_goal -->
+              <circle cx="485" cy="145" r="30" fill="#064e3b" stroke="#34d399" stroke-width="2.5" />
+              <text x="485" y="141" text-anchor="middle" fill="#ecfdf5" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700">S_goal</text>
+              <text x="485" y="155" text-anchor="middle" fill="#6ee7b7" font-size="10">Tu Ka'loh</text>
+
+              <text x="270" y="217" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="10">
+                Grey Nodes = Planar Dead Ends Eliminated by 3D Aerial Traversal
+              </text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Empirical Switch Captures Gallery (Lomei Labyrinth) -->
+        <div class="space-y-3 pt-2">
+          <div class="flex items-center justify-between">
+            <h3 class="font-semibold text-slate-100">Switch captures <span class="font-normal text-sm text-slate-400">select an image to enlarge</span></h3>
+            <span class="text-xs text-slate-400">2 Screenshots</span>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-5">
+            <!-- 01_North_Lomei.JPG -->
+            <figure class="media-zoom rounded-md bg-slate-900/90 border border-amber-400/40 overflow-hidden flex flex-col">
+              <div class="relative aspect-video bg-slate-950 flex items-center justify-center overflow-hidden">
+                <img loading="lazy" decoding="async" src="01_North_Lomei.JPG" alt="Link standing on high cliff overlooking Lomei Labyrinth Island roof and glowing blue shrine"
+                  class="w-full h-full object-cover cursor-zoom-in"
+                  onclick="openLightbox(this.src, '01_North_Lomei.JPG — 3D Elevation Vantage Overlooking Lomei Labyrinth')"
+                  onerror="handleMediaError(this, '01_North_Lomei.JPG')" />
+              </div>
+              <figcaption class="p-3.5 text-xs text-slate-300 space-y-1">
+                <span class="font-mono text-amber-400 font-semibold block">01_North_Lomei.JPG — 3D Shortcut Edge (<span class="font-mono">S₀ ⇢ S_goal</span>)</span>
+                <span>Elevated vantage point west of Lomei Labyrinth Island: soaring across the chasm places Link above the labyrinth wall plane (<span class="font-mono">z &gt; h_wall</span>), bypassing every internal corridor vertex.</span>
+              </figcaption>
+            </figure>
+
+            <!-- 02_North_Lomei.JPG -->
+            <figure class="media-zoom rounded-md bg-slate-900/90 border border-slate-700/80 overflow-hidden flex flex-col">
+              <div class="relative aspect-video bg-slate-950 flex items-center justify-center overflow-hidden">
+                <img loading="lazy" decoding="async" src="02_North_Lomei.JPG" alt="Sheikah Slate overhead 2D planar maze map of Lomei Labyrinth Island"
+                  class="w-full h-full object-cover cursor-zoom-in"
+                  onclick="openLightbox(this.src, '02_North_Lomei.JPG — Sheikah Slate 2D Planar Maze Topology')"
+                  onerror="handleMediaError(this, '02_North_Lomei.JPG')" />
+              </div>
+              <figcaption class="p-3.5 text-xs text-slate-300 space-y-1">
+                <span class="font-mono text-sky-400 font-semibold block">02_North_Lomei.JPG — 2D Planar Maze Graph (<span class="font-mono">G_planar</span>)</span>
+                <span>Sheikah Slate orthographic projection showing the high-diameter 2D maze topology, dead-end branches, and central shrine enclosure.</span>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- RUBRIC DELIVERABLE: TIME BREAKDOWN                                  -->
+    <!-- =================================================================== -->
+    <section id="time-log" class="space-y-6 scroll-mt-20">
+      <div class="border-b border-slate-800 pb-3">
+        <span class="text-xs font-mono text-amber-400">§5 Rubric deliverable</span>
+        <h2 class="text-2xl sm:text-3xl font-bold text-white mt-1">Project Time Breakdown (Total: 5.50 Hours)</h2>
+      </div>
+
+      <div class="glass-panel rounded-lg overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-900/90 border-b border-slate-700 text-xs font-mono text-slate-300">
+                <th class="py-3.5 px-5">Date &amp; Time Window</th>
+                <th class="py-3.5 px-5">Project Phase &amp; Activities</th>
+                <th class="py-3.5 px-5 text-right">Duration</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800 text-slate-300">
+              <tr class="hover:bg-slate-800/40 transition">
+                <td class="py-4 px-5 font-mono text-xs text-sky-300 whitespace-nowrap">Dec 8, 2026</td>
+                <td class="py-4 px-5">
+                  <strong class="text-white block">Topic Scoping &amp; Mathematical Framework Design</strong>
+                  Formulated central research question; defined state-transition graph notation <span class="font-mono text-xs">G = (V, E)</span>, cut-vertices, and shortcut edges <span class="font-mono text-xs">e*</span>; aligned deliverables with Math Puzzles seminar rubric.
+                </td>
+                <td class="py-4 px-5 font-mono text-right font-semibold text-white whitespace-nowrap">0.75 hrs</td>
+              </tr>
+              <tr class="hover:bg-slate-800/40 transition">
+                <td class="py-4 px-5 font-mono text-xs text-sky-300 whitespace-nowrap">Dec 9, 2026<br><span class="text-slate-400">2:00 PM – 3:45 PM</span></td>
+                <td class="py-4 px-5">
+                  <strong class="text-white block">Primary Gameplay Testing &amp; Empirical Media Capture</strong>
+                  Tested puzzle mechanics across <em>Daqo Chisay</em>, <em>Keo Ruug</em>, and <em>Lomei Labyrinth Island</em> on Nintendo Switch; verified mandatory 4-gap minimum vertex cover in <em>Daqo Chisay</em>; recorded 11 screenshots and live barrel-conductivity clip (<span class="font-mono text-xs">05_Daqo_Chisay.mov</span>).
+                </td>
+                <td class="py-4 px-5 font-mono text-right font-semibold text-white whitespace-nowrap">1.75 hrs</td>
+              </tr>
+              <tr class="hover:bg-slate-800/40 transition">
+                <td class="py-4 px-5 font-mono text-xs text-sky-300 whitespace-nowrap">Dec 9, 2026<br><span class="text-slate-400">3:45 PM – 4:45 PM</span></td>
+                <td class="py-4 px-5">
+                  <strong class="text-white block">Wireless Media Transfer, File Organization &amp; Verification</strong>
+                  Transferred Switch album captures wirelessly to MacBook; audited frames, standardized filenames (<span class="font-mono text-xs">01_Daqo_Chisay.JPG</span> – <span class="font-mono text-xs">02_North_Lomei.JPG</span>), and mapped captures to graph states.
+                </td>
+                <td class="py-4 px-5 font-mono text-right font-semibold text-white whitespace-nowrap">1.00 hr</td>
+              </tr>
+              <tr class="hover:bg-slate-800/40 transition">
+                <td class="py-4 px-5 font-mono text-xs text-sky-300 whitespace-nowrap">Dec 10 – 12, 2026</td>
+                <td class="py-4 px-5">
+                  <strong class="text-white block">Interactive Web Application &amp; SVG Graph Modeling</strong>
+                  Engineered responsive single-page scholarly web application; built interactive SVG state-transition diagrams with <em>Intended Path</em> vs. <em>Shortcut Edge</em> toggles and lightbox media inspection.
+                </td>
+                <td class="py-4 px-5 font-mono text-right font-semibold text-white whitespace-nowrap">1.25 hrs</td>
+              </tr>
+              <tr class="hover:bg-slate-800/40 transition">
+                <td class="py-4 px-5 font-mono text-xs text-sky-300 whitespace-nowrap">Dec 13 – 14, 2026</td>
+                <td class="py-4 px-5">
+                  <strong class="text-white block">Mathematical Proofreading, Seminar Reflection &amp; Final QA</strong>
+                  Refined graph-theoretic terminology; wrote first-semester seminar reflection; verified academic citations and cross-browser asset rendering prior to Dec 15 deadline.
+                </td>
+                <td class="py-4 px-5 font-mono text-right font-semibold text-white whitespace-nowrap">0.75 hrs</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr class="bg-slate-900/95 border-t-2 border-amber-400/50 font-mono">
+                <td colspan="2" class="py-3.5 px-5 text-right font-bold text-slate-200 text-xs">
+                  Total Meaningful Project Effort (Exceeds 5.0-Hour A-Tier Benchmark)
+                </td>
+                <td class="py-3.5 px-5 text-right font-extrabold text-amber-400 text-base">5.50 hrs</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- RUBRIC DELIVERABLE: SEMINAR REFLECTION & CITATIONS                  -->
+    <!-- =================================================================== -->
+    <section id="reflection" class="grid lg:grid-cols-12 gap-6 scroll-mt-20">
+      <!-- Seminar Reflection -->
+      <div class="lg:col-span-7 glass-panel rounded-lg p-6 sm:p-8 space-y-4">
+        <div class="border-b border-slate-700/80 pb-3">
+          <span class="text-xs font-mono text-sky-400">§6 Seminar synthesis</span>
+          <h2 class="text-2xl font-bold text-white mt-1">Seminar Reflection</h2>
+        </div>
+
+        <div class="space-y-4 prose-col text-slate-300">
+          <p>
+            Over my first semester in this Math Puzzles seminar, one of the most important habits I developed is translating an informal, visual puzzle into a formal mathematical structure before trying to solve it. At first glance, <em>Breath of the Wild</em> shrines feel like open-ended action playgrounds rather than discrete math problems. However, modeling them as directed state-transition graphs <span class="font-mono text-slate-100">G = (V, E)</span> revealed that every puzzle relies on hidden structural invariants—such as minimum vertex covers, graph isomorphism, and planar path connectivity—to guide the player from <span class="font-mono text-slate-100">S₀</span> to <span class="font-mono text-slate-100">S_goal</span>.
+          </p>
+          <p>
+            Testing these shrines empirically also taught me a valuable lesson about mathematical constraints and implicit assumptions. In <em>Daqo Chisay</em>, verifying that the main room only supplies three floor conductors for four circuit gaps proved how a designer forces a cut-vertex (<span class="font-mono text-slate-100">S₁</span>, retrieving the high-ledge chest) into the solution graph. Yet because the physics engine defines conductivity as a universal property of metal rather than a tag exclusive to shrine objects, dropping a metal weapon creates a valid edge that the puzzle's visual boundary never intended. Similarly, in <em>Keo Ruug</em>, recognizing that the floor grid only checks vertex cardinality <span class="font-mono text-slate-100">|V(G_i)|</span> rather than full edge-by-edge isomorphism simplifies a visual matching puzzle into a clean counting invariant.
+          </p>
+          <p>
+            Connecting these mechanics back to our seminar discussions on mazes, inductive reasoning, and rule variants showed me that “breaking” a puzzle is rarely random—it is usually the discovery of a legitimate edge in a larger state space that the solver mistakenly assumed was restricted to a subgraph.
+          </p>
+        </div>
+      </div>
+
+      <!-- Citations -->
+      <div class="lg:col-span-5 glass-panel rounded-lg p-6 sm:p-8 space-y-4 flex flex-col justify-between">
+        <div class="space-y-4">
+          <div class="border-b border-slate-700/80 pb-3">
+            <span class="text-xs font-mono text-amber-400">§7 References</span>
+            <h2 class="text-2xl font-bold text-white mt-1">References</h2>
+          </div>
+
+          <ol class="space-y-3.5 text-xs sm:text-sm text-slate-300 leading-relaxed list-decimal list-inside">
+            <li class="pl-1">
+              <strong class="text-white">Nintendo EPD.</strong> (2017). <em>The Legend of Zelda: Breath of the Wild</em> [Nintendo Switch software]. Nintendo. (Primary empirical source for <em>Daqo Chisay</em>, <em>Keo Ruug</em>, and <em>Lomei Labyrinth Island</em> captures).
+            </li>
+            <li class="pl-1">
+              <strong class="text-white">Fujibayashi, H., Takizawa, S., &amp; Dohta, T.</strong> (2017, March). <em>Breaking Conventions with The Legend of Zelda: Breath of the Wild</em> [Conference presentation]. Game Developers Conference (GDC), San Francisco, CA. (On multiplicative systemic physics engines vs. scripted puzzle triggers).
+            </li>
+            <li class="pl-1">
+              <strong class="text-white">Brown, M.</strong> (2015–2018). <em>Boss Keys: The Dungeon Design of The Legend of Zelda</em> [Video essay series]. Game Maker’s Toolkit. (Framework for representing Zelda dungeon progression as directed dependency graphs).
+            </li>
+            <li class="pl-1">
+              <strong class="text-white">Diestel, R.</strong> (2017). <em>Graph Theory</em> (5th ed., Graduate Texts in Mathematics, Vol. 173). Springer. (Formal definitions of cut-vertices, graph diameter, planar graphs, and vertex covers).
+            </li>
+            <li class="pl-1">
+              <strong class="text-white">Euler, L.</strong> (1741). <em>Solutio problematis ad geometriam situs pertinentis</em>. Commentarii Academiae Scientiarum Petropolitanae, 8, 128–140. (Foundational topological abstraction of physical traversal networks).
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="lightbox-modal" class="fixed inset-0 z-50 hidden bg-slate-950/90 p-4 sm:p-8 flex items-center justify-center" role="dialog" aria-modal="true" aria-label="Enlarged capture" onclick="closeLightbox()">
+    <div class="max-w-5xl w-full bg-slate-900 border border-slate-700 rounded-lg overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800">
+        <span id="lightbox-caption" class="font-mono text-xs sm:text-sm text-sky-300 truncate"></span>
+        <span class="flex gap-1 shrink-0">
+          <button type="button" class="seg" onclick="stepLightbox(-1)">Prev</button>
+          <button type="button" class="seg" onclick="stepLightbox(1)">Next</button>
+          <button type="button" id="lightbox-close" class="seg" onclick="closeLightbox()">Close</button>
+        </span>
+      </div>
+      <div class="bg-black flex items-center justify-center max-h-[80vh] overflow-hidden">
+        <img id="lightbox-img" src="" alt="Enlarged shrine capture" class="max-h-[80vh] w-auto object-contain" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Graph Logic & Graceful Media Fallback Script -->
+  <script>
+    /**
+     * Toggles the top-level conceptual State-Space Graph between
+     * Intended Constraint Path (cyan) and Emergent Shortcut Edge (amber).
+     */
+    function setGlobalGraphMode(mode) {
+      const btnInt = document.getElementById('btn-global-intended');
+      const btnShort = document.getElementById('btn-global-shortcut');
+      const caption = document.getElementById('global-mode-caption');
+      const badge = document.getElementById('global-badge');
+
+      const edges = ['g-edge-1', 'g-edge-2', 'g-edge-3'].map(id => document.getElementById(id));
+      const nodes = ['g-node-s1', 'g-node-s2'].map(id => document.getElementById(id));
+      const arc = document.getElementById('g-shortcut-arc');
+
+      if (mode === 'intended') {
+        btnInt.setAttribute('aria-pressed', 'true');
+        btnShort.setAttribute('aria-pressed', 'false');
+
+        edges.forEach(e => {
+          e.setAttribute('stroke', '#38bdf8');
+          e.setAttribute('opacity', '1');
+          e.setAttribute('marker-end', 'url(#arrow-cyan)');
+        });
+        nodes.forEach(n => n.setAttribute('opacity', '1'));
+        arc.setAttribute('opacity', '0.25');
+
+        badge.className = 'text-xs font-mono px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/40';
+        badge.textContent = 'Path Length: 3 Transitions';
+        caption.className = 'rounded-md bg-sky-500/10 border border-sky-400/30 p-3.5 text-xs text-sky-200 font-mono leading-relaxed';
+        caption.textContent = 'ACTIVE VIEW: Intended Path P = (S₀ → S₁ → S₂ → S_goal). Path length L = 3 edges; every intermediate vertex is mandatory.';
+      } else {
+        btnShort.setAttribute('aria-pressed', 'true');
+        btnInt.setAttribute('aria-pressed', 'false');
+
+        edges.forEach(e => {
+          e.setAttribute('stroke', '#475569');
+          e.setAttribute('opacity', '0.35');
+          e.setAttribute('marker-end', 'url(#arrow-dim)');
+        });
+        nodes.forEach(n => n.setAttribute('opacity', '0.35'));
+        arc.setAttribute('opacity', '1');
+
+        badge.className = 'text-xs font-mono px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40';
+        badge.textContent = 'Collapsed Diameter: 1 Edge';
+        caption.className = 'rounded-md bg-amber-500/10 border border-amber-400/30 p-3.5 text-xs text-amber-200 font-mono leading-relaxed';
+        caption.textContent = 'ACTIVE VIEW: Emergent Shortcut Edge e* = (S₀ ⇢ S_goal). Systemic physics bypasses cut-vertices S₁ and S₂, reducing graph diameter to 1.';
+      }
+    }
+
+    /**
+     * Toggles individual case study SVG graphs and explanation boxes
+     * between Intended Path and Shortcut Edge states.
+     */
+    function toggleCaseMode(shrine, mode) {
+      const configs = {
+        daqo: {
+          edges: ['daqo-e1', 'daqo-e2', 'daqo-e3'],
+          nodes: ['daqo-s1', 'daqo-s2'],
+          short: 'daqo-short',
+          metric: 'daqo-metric',
+          box: 'daqo-explanation-box',
+          intendedMetric: 'Cut-Vertex S₁: Active',
+          shortcutMetric: 'Shortcut e*: 1-Step Bypass',
+          intendedHtml: '<strong class="font-mono text-sky-300 block mb-1">INTENDED PATH: S₀ → S₁ (Fetch High-Ledge Chest) → S₂ (Bridge 4 Gaps) → S_goal</strong>All four shrine-native conductive objects must be gathered and positioned across the left and right circuit breaks to energize both gate terminals.',
+          shortcutHtml: '<strong class="font-mono text-amber-300 block mb-1">SHORTCUT EDGE: S₀ ⇢ S_goal (Drop Metal Weapon/Shield as 4th Node)</strong>Dropping any conductive metal gear from Link’s inventory satisfies the 4-node minimum vertex cover immediately, deleting the high-ledge chest sub-branch S₁.'
+        },
+        keo: {
+          edges: ['keo-e1', 'keo-e2', 'keo-e3', 'keo-e4'],
+          nodes: ['keo-s1', 'keo-s2', 'keo-s3'],
+          short: 'keo-short',
+          metric: 'keo-metric',
+          box: 'keo-explanation-box',
+          intendedMetric: 'Invariant: |V(G_i)| ∈ {5,3,2,1}',
+          shortcutMetric: 'Shortcut e*: Cardinality / Launch',
+          intendedHtml: '<strong class="font-mono text-sky-300 block mb-1">INTENDED PATH: S₀ → S₁ (5-Star) → S₂ (3-Star) → S₃ (2-Star) → S₄ (1-Star) → S_goal</strong>Each orb placement transitions the shrine through four cumulative state checks before releasing the gate mechanism.',
+          shortcutHtml: '<strong class="font-mono text-amber-300 block mb-1">SHORTCUT EDGE: S₀ ⇢ S_goal (Vertex-Count Projection or Stasis Wall Launch)</strong>Projecting each graph solely onto its scalar vertex count |V| skips full edge isomorphism, while a Stasis/wind-bomb launch over the gate wall bypasses all 4 socket checks.'
+        },
+        lomei: {
+          edges: ['lomei-e1', 'lomei-e2', 'lomei-e3'],
+          nodes: ['lomei-s1', 'lomei-s2'],
+          short: 'lomei-short',
+          metric: 'lomei-metric',
+          box: 'lomei-explanation-box',
+          intendedMetric: 'Manifold: 2D Floor (z = 0)',
+          shortcutMetric: 'Manifold: 3D Roof (z > h_wall)',
+          intendedHtml: '<strong class="font-mono text-sky-300 block mb-1">INTENDED PATH: S₀ (Sea Entry) → S₁ (Outer Ring) → S₂ (Inner Shafts) → S_goal</strong>Constrained to 2D floor corridors (z = 0), the player must navigate high-degree branching dead ends and ladders.',
+          shortcutHtml: '<strong class="font-mono text-amber-300 block mb-1">SHORTCUT EDGE: S₀ ⇢ S_goal (High-Cliff Aerial Projection onto Labyrinth Roof)</strong>Entering from the western cliff adds z-axis elevation (z > h_wall), collapsing a high-diameter 2D planar maze into a single drop into the central sanctum.'
+        }
+      };
+
+      const cfg = configs[shrine];
+      if (!cfg) return;
+
+      const btnInt = document.getElementById(`${shrine}-btn-intended`);
+      const btnShort = document.getElementById(`${shrine}-btn-shortcut`);
+      const metricEl = document.getElementById(cfg.metric);
+      const boxEl = document.getElementById(cfg.box);
+      const shortEl = document.getElementById(cfg.short);
+
+      if (mode === 'intended') {
+        btnInt.setAttribute('aria-pressed', 'true');
+        btnShort.setAttribute('aria-pressed', 'false');
+
+        cfg.edges.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.setAttribute('opacity', '1');
+        });
+        cfg.nodes.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.setAttribute('opacity', '1');
+        });
+        if (shortEl) shortEl.setAttribute('opacity', '0.25');
+
+        metricEl.className = 'text-sky-400';
+        metricEl.textContent = cfg.intendedMetric;
+        boxEl.className = 'rounded-md bg-sky-500/10 border border-sky-400/30 p-4 text-sm text-sky-100';
+        boxEl.innerHTML = cfg.intendedHtml;
+      } else {
+        btnShort.setAttribute('aria-pressed', 'true');
+        btnInt.setAttribute('aria-pressed', 'false');
+
+        cfg.edges.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.setAttribute('opacity', '0.25');
+        });
+        cfg.nodes.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.setAttribute('opacity', '0.3');
+        });
+        if (shortEl) shortEl.setAttribute('opacity', '1');
+
+        metricEl.className = 'text-amber-400';
+        metricEl.textContent = cfg.shortcutMetric;
+        boxEl.className = 'rounded-md bg-amber-500/10 border border-amber-400/30 p-4 text-sm text-amber-100';
+        boxEl.innerHTML = cfg.shortcutHtml;
+      }
+    }
+
+    /**
+     * Graceful fallback badge if index.html is previewed in an isolated sandbox
+     * without the local Switch .JPG files present in the same directory.
+     */
+    function handleMediaError(imgEl, filename) {
+      const container = imgEl.parentElement;
+      imgEl.style.display = 'none';
+      const fallback = document.createElement('div');
+      fallback.className = 'p-4 text-center space-y-1.5';
+      fallback.innerHTML = `
+        <span class="inline-block px-2.5 py-1 rounded bg-slate-800 border border-slate-700 font-mono text-xs text-sky-300">${filename}</span>
+        <p class="text-xs text-slate-400">Capture not found. Place <code class="text-slate-200">${filename}</code> next to this page to display it</p>
+      `;
+      container.appendChild(fallback);
+    }
+
+    /**
+     * Graceful fallback badge for local .mov video if viewed outside local directory.
+     */
+    function handleVideoError(videoEl, filename) {
+      const container = videoEl.parentElement;
+      videoEl.style.display = 'none';
+      const fallback = document.createElement('div');
+      fallback.className = 'p-6 text-center space-y-1.5';
+      fallback.innerHTML = `
+        <span class="inline-block px-2.5 py-1 rounded bg-amber-500/15 border border-amber-400/30 font-mono text-xs text-amber-300">${filename}</span>
+        <p class="text-xs text-slate-400">Clip not found. Place <code class="text-slate-200">${filename}</code> next to this page to play the clip</p>
+      `;
+      container.appendChild(fallback);
+    }
+
+    let shots = [], cur = 0, opener = null;
+    const lbEl = () => document.getElementById('lightbox-modal');
+    function showShot(i) {
+      cur = (i + shots.length) % shots.length;
+      document.getElementById('lightbox-img').src = shots[cur].src;
+      document.getElementById('lightbox-caption').textContent = shots[cur].dataset.cap;
+    }
+    function openLightbox(src) {
+      opener = document.activeElement;
+      showShot(Math.max(0, shots.findIndex(i => i.src === src)));
+      lbEl().classList.remove('hidden');
+      document.getElementById('lightbox-close').focus();
+    }
+    function stepLightbox(d) { showShot(cur + d); }
+    function closeLightbox() {
+      lbEl().classList.add('hidden');
+      if (opener) opener.focus();
+    }
+    document.addEventListener('keydown', (e) => {
+      if (lbEl().classList.contains('hidden')) return;
+      if (e.key === 'Escape') closeLightbox();
+      if (e.key === 'ArrowLeft') stepLightbox(-1);
+      if (e.key === 'ArrowRight') stepLightbox(1);
+    });
+
+    // Make every screenshot keyboard-operable and collect captions for prev/next.
+    shots = [...document.querySelectorAll('figure img')];
+    shots.forEach(im => {
+      const m = (im.getAttribute('onclick') || '').match(/,\s*'(.*)'\)\s*$/);
+      im.dataset.cap = m ? m[1] : im.alt;
+      im.tabIndex = 0;
+      im.setAttribute('role', 'button');
+      im.setAttribute('aria-label', 'Enlarge: ' + im.alt);
+      im.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); im.click(); } });
+    });
+
+    // Highlight the section currently in view in the top navigation.
+    const navLinks = [...document.querySelectorAll('header nav a')];
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      if (e.isIntersecting) navLinks.forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + e.target.id));
+    }), { rootMargin: '-30% 0px -60% 0px' });
+    document.querySelectorAll('main section[id]').forEach(s => io.observe(s));
+  </script>
+</body>
+</html>
